@@ -1,3 +1,10 @@
+rust-yamux (0.13.3-4deepin1) unstable; urgency=medium
+
+  * Fix CVE-2026-31814: improve flow-control credit verification for
+    window updates to prevent arithmetic overflow (GHSA-4w32-2493-32g7)
+
+ -- deepin-ci-robot <packages@deepin.org>  Wed, 20 May 2026 18:57:21 +0800
+
 rust-yamux (0.13.3-4) unstable; urgency=medium
 
   * add metadata about upstream project
@@ -16,17 +23,32 @@ rust-yamux (0.13.3-3) unstable; urgency=medium
     build-)depend on package for crate web-time
   * update copyright info: update coverage
 
- -- Jonas Smedegaard <dr@jones.dk>  Sun, 19 Jan 2025 13:08:11 +0100
-
+ -- Jonas Smedegaard <dr@jones.dk>  Sun, 19 Jan 2025 13:09:11 +0100
 rust-yamux (0.13.3-2) unstable; urgency=medium
 
-  * no-changes source-only upload to enable testing migration
+  * update git-buildpackage config: enable pristine-tar
 
- -- Jonas Smedegaard <dr@jones.dk>  Sat, 21 Sep 2024 21:18:05 +0200
+ -- Jonas Smedegaard <dr@jones.dk>  Thu, 12 Sep 2024 14:16:30 +0200
 
-rust-yamux (0.13.3-1) experimental; urgency=medium
+rust-yamux (0.13.3-1) unstable; urgency=medium
 
-  * initial packaging release;
-    closes: bug#1081511
+  * update crate info
+  * update copyright info: update coverage
+  * add patch 2001_quickcheck, fixing quickcheck-based test with
+    tokio 1.39; thanks to Peter Michael Green;
+    closes: bug#1080997, bug#1081081
+  * add patch 2002_relax-deps, relaxing crate dependencies
+  * drop patch 2001_web-time, obsoleted by Debian packaging changes;
+    build-)depend on package for crate web-time
+  * add patch 2001_quickcheck, fixing quickcheck-based test with
+    tokio 1.39; thanks to Peter Michael Green;
+    closes: bug#1080997, bug#1081081
 
- -- Jonas Smedegaard <dr@jones.dk>  Thu, 12 Sep 2024 11:21:39 +0200
+ -- Jonas Smedegaard <dr@jones.dk>  Sat, 14 Sep 2024 11:07:36 +0200
+
+rust-yamux (0.13.3-1) unstable; urgency=low
+
+  * Team upload.
+  * Package rust-yamux 0.13.3
+
+ -- Peter Michael Green <plugwash@debian.org>  Sat, 14 Sep 2024 10:26:13 +0000
