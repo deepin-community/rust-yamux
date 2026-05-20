@@ -1,0 +1,297 @@
+Description: avoid crate quickcheck
+ Requires local-only crate quickcheck-ext.
+Author: Jonas Smedegaard <dr@jones.dk>
+Forwarded: not-needed
+Last-Update: 2024-09-12
+---
+This patch header follows DEP-3: http://dep.debian.net/deps/dep3/
+--- a/yamux/Cargo.toml
++++ b/yamux/Cargo.toml
+@@ -21,4 +21,3 @@
+ 
+ [dev-dependencies]
+ futures = { version = "0.3.12", default-features = false, features = ["executor"] }
+-quickcheck = { package = "quickcheck-ext", path = "../quickcheck-ext" }
+--- a/yamux/src/connection/rtt.rs
++++ b/yamux/src/connection/rtt.rs
+@@ -86,13 +86,6 @@
+     }
+ }
+ 
+-#[cfg(test)]
+-impl quickcheck::Arbitrary for Rtt {
+-    fn arbitrary(g: &mut quickcheck::Gen) -> Self {
+-        Self(Arc::new(Mutex::new(RttInner::arbitrary(g))))
+-    }
+-}
+-
+ #[derive(Debug)]
+ #[cfg_attr(test, derive(Clone))]
+ struct RttInner {
+@@ -100,39 +93,9 @@
+     rtt: Option<Duration>,
+ }
+ 
+-#[cfg(test)]
+-impl quickcheck::Arbitrary for RttInner {
+-    fn arbitrary(g: &mut quickcheck::Gen) -> Self {
+-        Self {
+-            state: RttState::arbitrary(g),
+-            rtt: if bool::arbitrary(g) {
+-                Some(Duration::arbitrary(g))
+-            } else {
+-                None
+-            },
+-        }
+-    }
+-}
+-
+ #[derive(Debug)]
+ #[cfg_attr(test, derive(Clone))]
+ enum RttState {
+     AwaitingPong { sent_at: Instant, nonce: u32 },
+     Waiting { next: Instant },
+ }
+-
+-#[cfg(test)]
+-impl quickcheck::Arbitrary for RttState {
+-    fn arbitrary(g: &mut quickcheck::Gen) -> Self {
+-        if bool::arbitrary(g) {
+-            RttState::AwaitingPong {
+-                sent_at: Instant::now(),
+-                nonce: u32::arbitrary(g),
+-            }
+-        } else {
+-            RttState::Waiting {
+-                next: Instant::now(),
+-            }
+-        }
+-    }
+-}
+--- a/yamux/src/connection/stream/flow_control.rs
++++ b/yamux/src/connection/stream/flow_control.rs
+@@ -208,99 +208,3 @@
+         *accumulated_max_stream_windows -= (self.max_receive_window - DEFAULT_CREDIT) as usize;
+     }
+ }
+-
+-#[cfg(test)]
+-mod tests {
+-    use super::*;
+-    use quickcheck::{GenRange, QuickCheck};
+-    use web_time::Duration;
+-
+-    #[derive(Debug)]
+-    struct Input {
+-        controller: FlowController,
+-        buffer_len: usize,
+-    }
+-
+-    #[cfg(test)]
+-    impl Clone for Input {
+-        fn clone(&self) -> Self {
+-            Self {
+-                controller: FlowController {
+-                    config: self.controller.config.clone(),
+-                    accumulated_max_stream_windows: Arc::new(Mutex::new(
+-                        self.controller
+-                            .accumulated_max_stream_windows
+-                            .lock()
+-                            .clone(),
+-                    )),
+-                    rtt: self.controller.rtt.clone(),
+-                    last_window_update: self.controller.last_window_update.clone(),
+-                    receive_window: self.controller.receive_window,
+-                    max_receive_window: self.controller.max_receive_window,
+-                    send_window: self.controller.send_window,
+-                },
+-                buffer_len: self.buffer_len,
+-            }
+-        }
+-    }
+-
+-    impl quickcheck::Arbitrary for Input {
+-        fn arbitrary(g: &mut quickcheck::Gen) -> Self {
+-            let config = Arc::new(Config::arbitrary(g));
+-            let rtt = Rtt::arbitrary(g);
+-
+-            let max_connection_minus_default =
+-                config.max_connection_receive_window.unwrap_or(usize::MAX)
+-                    - (config.max_num_streams * (DEFAULT_CREDIT as usize));
+-
+-            let max_receive_window = if rtt.get().is_none() {
+-                DEFAULT_CREDIT
+-            } else {
+-                g.gen_range(
+-                    DEFAULT_CREDIT
+-                        ..(DEFAULT_CREDIT as usize)
+-                            .saturating_add(max_connection_minus_default)
+-                            .try_into()
+-                            .unwrap_or(u32::MAX)
+-                            .saturating_add(1),
+-                )
+-            };
+-            let receive_window = g.gen_range(0..max_receive_window);
+-            let buffer_len = g.gen_range(0..max_receive_window as usize);
+-            let accumulated_max_stream_windows = Arc::new(Mutex::new(g.gen_range(
+-                (max_receive_window - DEFAULT_CREDIT) as usize
+-                    ..max_connection_minus_default.saturating_add(1),
+-            )));
+-            let last_window_update =
+-                Instant::now() - Duration::from_secs(g.gen_range(0..(60 * 60 * 24)));
+-            let send_window = g.gen_range(0..u32::MAX);
+-
+-            Self {
+-                controller: FlowController {
+-                    accumulated_max_stream_windows,
+-                    rtt,
+-                    last_window_update,
+-                    config,
+-                    receive_window,
+-                    max_receive_window,
+-                    send_window,
+-                },
+-                buffer_len,
+-            }
+-        }
+-    }
+-
+-    #[test]
+-    fn next_window_update() {
+-        fn property(
+-            Input {
+-                mut controller,
+-                buffer_len,
+-            }: Input,
+-        ) {
+-            controller.next_window_update(buffer_len);
+-        }
+-
+-        QuickCheck::new().quickcheck(property as fn(_))
+-    }
+-}
+--- a/yamux/src/frame/header.rs
++++ b/yamux/src/frame/header.rs
+@@ -406,42 +406,3 @@
+ }
+ 
+ impl std::error::Error for HeaderDecodeError {}
+-
+-#[cfg(test)]
+-mod tests {
+-    use super::*;
+-    use quickcheck::{Arbitrary, Gen, QuickCheck};
+-
+-    impl Arbitrary for Header<()> {
+-        fn arbitrary(g: &mut Gen) -> Self {
+-            let tag = *g
+-                .choose(&[Tag::Data, Tag::WindowUpdate, Tag::Ping, Tag::GoAway])
+-                .unwrap();
+-
+-            Header {
+-                version: Version(0),
+-                tag,
+-                flags: Flags(Arbitrary::arbitrary(g)),
+-                stream_id: StreamId(Arbitrary::arbitrary(g)),
+-                length: Len(Arbitrary::arbitrary(g)),
+-                _marker: std::marker::PhantomData,
+-            }
+-        }
+-    }
+-
+-    #[test]
+-    fn encode_decode_identity() {
+-        fn property(hdr: Header<()>) -> bool {
+-            match decode(&encode(&hdr)) {
+-                Ok(x) => x == hdr,
+-                Err(e) => {
+-                    eprintln!("decode error: {}", e);
+-                    false
+-                }
+-            }
+-        }
+-        QuickCheck::new()
+-            .tests(10_000)
+-            .quickcheck(property as fn(Header<()>) -> bool)
+-    }
+-}
+--- a/yamux/src/frame/io.rs
++++ b/yamux/src/frame/io.rs
+@@ -327,51 +327,3 @@
+         FrameDecodeError::Header(e)
+     }
+ }
+-
+-#[cfg(test)]
+-mod tests {
+-    use super::*;
+-    use quickcheck::{Arbitrary, Gen, QuickCheck};
+-    use rand::RngCore;
+-
+-    impl Arbitrary for Frame<()> {
+-        fn arbitrary(g: &mut Gen) -> Self {
+-            let mut header: header::Header<()> = Arbitrary::arbitrary(g);
+-            let body = if header.tag() == header::Tag::Data {
+-                header.set_len(header.len().val() % 4096);
+-                let mut b = vec![0; header.len().val() as usize];
+-                rand::thread_rng().fill_bytes(&mut b);
+-                b
+-            } else {
+-                Vec::new()
+-            };
+-            Frame { header, body }
+-        }
+-    }
+-
+-    #[test]
+-    fn encode_decode_identity() {
+-        fn property(f: Frame<()>) -> bool {
+-            futures::executor::block_on(async move {
+-                let id = crate::connection::Id::random();
+-                let mut io = Io::new(id, futures::io::Cursor::new(Vec::new()));
+-                if io.send(f.clone()).await.is_err() {
+-                    return false;
+-                }
+-                if io.flush().await.is_err() {
+-                    return false;
+-                }
+-                io.io.set_position(0);
+-                if let Ok(Some(x)) = io.try_next().await {
+-                    x == f
+-                } else {
+-                    false
+-                }
+-            })
+-        }
+-
+-        QuickCheck::new()
+-            .tests(10_000)
+-            .quickcheck(property as fn(Frame<()>) -> bool)
+-    }
+-}
+--- a/yamux/src/lib.rs
++++ b/yamux/src/lib.rs
+@@ -174,23 +174,3 @@
+ static_assertions::const_assert! {
+     std::mem::size_of::<u32>() <= std::mem::size_of::<usize>()
+ }
+-
+-#[cfg(test)]
+-impl quickcheck::Arbitrary for Config {
+-    fn arbitrary(g: &mut quickcheck::Gen) -> Self {
+-        use quickcheck::GenRange;
+-
+-        let max_num_streams = g.gen_range(0..u16::MAX as usize);
+-
+-        Config {
+-            max_connection_receive_window: if bool::arbitrary(g) {
+-                Some(g.gen_range((DEFAULT_CREDIT as usize * max_num_streams)..usize::MAX))
+-            } else {
+-                None
+-            },
+-            max_num_streams,
+-            read_after_close: bool::arbitrary(g),
+-            split_send_size: g.gen_range(DEFAULT_SPLIT_SEND_SIZE..usize::MAX),
+-        }
+-    }
+-}
